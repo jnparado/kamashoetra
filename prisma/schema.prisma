@@ -1,0 +1,145 @@
+// Kama Shoetra — users, bookings, subscriptions, Pudo & Yoco fields
+// SQLite: store enums as strings (validated in app code).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                  String   @id @default(cuid())
+  email               String   @unique
+  passwordHash        String
+  name                String?
+  phone               String?
+  addressLine1        String?
+  addressLine2        String?
+  city                String?
+  postalCode          String?
+  country             String?  @default("ZA")
+  paymentPreference   String?
+  yocoPaymentMethodId String?
+  /// JSON: { email: boolean, sms: boolean, whatsapp: boolean }
+  notificationPrefsJson String @default("{\"email\":true,\"sms\":true,\"whatsapp\":true}")
+  isAdmin             Boolean  @default(false)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  orders            Order[]
+  subscription      Subscription?
+  supportTickets    SupportTicket[]
+  notificationLogs  NotificationLog[]
+}
+
+model Order {
+  id                        String   @id @default(cuid())
+  userId                    String
+  user                      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  /// ServiceKind: SNEAKER_CLEANING | SIGNATURE_GEAR_CLEANING | GEAR_LAUNDRY
+  serviceKind               String
+  /// BillingModel: ONE_TIME | SUBSCRIPTION_MONTHLY
+  billingModel              String
+  shoeType                  String?
+  /// JSON array of add-on ids, e.g. ["waterproofing","deodorization"]
+  addOnsJson                String   @default("[]")
+  basePriceCents            Int
+  addOnsPriceCents          Int
+  subscriptionDiscountCents Int      @default(0)
+  totalCents                Int
+
+  /// DeliveryMethod: PUDO_LOCKER | STORE_DROP_OFF
+  deliveryMethod            String
+  pudoLockerId              String?
+  pudoLockerName            String?
+  pudoLockerAddress         String?
+  pudoLat                   Float?
+  pudoLng                   Float?
+  pudoReservationId         String?
+  storeDropOffLocation      String?
+
+  /// OrderStatus: AWAITING_PAYMENT | PAID | PENDING_PICKUP | IN_CLEANING | READY_FOR_COLLECTION | COMPLETED | CANCELLED
+  status                    String   @default("AWAITING_PAYMENT")
+  estimatedCompletionAt     DateTime?
+  assignedStaffName         String?
+
+  yocoTransactionId         String?
+  paidAt                    DateTime?
+
+  pudoQrPayload             String?
+  pudoPin                   String?
+
+  createdAt                 DateTime @default(now())
+  updatedAt                 DateTime @updatedAt
+
+  payments       Payment[]
+  statusEvents   OrderStatusEvent[]
+}
+
+model Payment {
+  id              String   @id @default(cuid())
+  orderId         String
+  order           Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  yocoChargeId    String?
+  amountCents     Int
+  /// successful | failed | refunded
+  status          String
+  rawPayloadJson  String?
+  createdAt       DateTime @default(now())
+}
+
+model OrderStatusEvent {
+  id         String   @id @default(cuid())
+  orderId    String
+  order      Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  fromStatus String?
+  toStatus   String
+  /// system | admin | customer
+  actor      String   @default("system")
+  actorId    String?
+  note       String?
+  createdAt  DateTime @default(now())
+}
+
+model Subscription {
+  id                  String    @id @default(cuid())
+  userId              String    @unique
+  user                User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// SubscriptionStatus: ACTIVE | PAUSED | CANCELLED | PAST_DUE
+  status              String    @default("ACTIVE")
+  monthlyPriceCents   Int
+  nextBillingAt       DateTime?
+  cancelledAt         DateTime?
+  yocoSubscriptionRef String?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+}
+
+model SupportTicket {
+  id        String   @id @default(cuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  subject   String
+  message   String
+  /// open | in_progress | closed
+  status    String   @default("open")
+  adminNote String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model NotificationLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  channel   String
+  template  String
+  recipient String
+  status    String
+  error     String?
+  createdAt DateTime @default(now())
+}
